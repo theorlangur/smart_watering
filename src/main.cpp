@@ -57,8 +57,6 @@ static const struct gpio_dt_spec btn0 = GPIO_DT_SPEC_GET(DT_NODELABEL(button0), 
 static const struct gpio_dt_spec btn1 = GPIO_DT_SPEC_GET(DT_NODELABEL(button1), gpios);
 static const struct gpio_dt_spec btn2 = GPIO_DT_SPEC_GET(DT_NODELABEL(button2), gpios);
 
-static const struct gpio_dt_spec aem13921_irq = GPIO_DT_SPEC_GET(DT_NODELABEL(i2c_irq), gpios);
-
 static struct gpio_callback btn0_cb_data;
 static struct gpio_callback aem_cb_data;
 static struct k_work test_measure_soil_work;
@@ -406,15 +404,8 @@ int main(void)
     err = epeas::aem1392x_get_version(aem13921_dev, &v);
     LOG_INF("aem13921 test: %d, %d", err, v);
 
-    //epeas::aem1392x_configure_src_regulation_mppt(aem13921_dev, epeas::src_t::_0, {.ratio = epeas::mppt_ratio_t::_75, .wait = epeas::mppt_wait_t::_116, .period = epeas::mppt_period_t::_14895});
-    //epeas::aem1392x_configure_src_regulation_voltage(aem13921_dev, epeas::src_t::_1, 0.5);
     auto res = epeas::aem1392x_get_src_regulation(aem13921_dev, epeas::src_t::_1);
-    if (res)
-    {
-	auto const& v = *res;
-	//auto *pmppt = std::get_if<epeas::src_mppt_cfg_t>(&v);
-	//v.visit();
-    }else
+    if (!res)
     {
 	LOG_INF("aem13921 test@: %d", res.error());
     }
@@ -432,51 +423,6 @@ int main(void)
     err = gpio_add_callback(btn0.port, &btn0_cb_data);
     if (err < 0)
 	LOG_INF("btn0 cb: %d (%s)", err, strerror(err));
-
-	//   err = gpio_pin_configure_dt(&aem13921_irq, GPIO_INPUT);
-	//   if (err < 0) 
-	//LOG_INF("aem13921_irq cfg: %d (%s)", err, strerror(err));
-	//   err = gpio_pin_interrupt_configure_dt(&aem13921_irq, GPIO_INT_EDGE_TO_ACTIVE);
-	//   gpio_init_callback(&aem_cb_data, aem_isr, BIT(aem13921_irq.pin));
-	//   err = gpio_add_callback(aem13921_irq.port, &aem_cb_data);
-	//   if (err < 0)
-	//LOG_INF("aem13921_irq cb: %d (%s)", err, strerror(err));
-
-	//   epeas::aem1392x_configure_buck(aem13921_dev, epeas::buck_cfg_t{.bits = {.vload = epeas::vload_t::_3_3V, .tmult = epeas::tmult_t::x4}});
-	//   epeas::aem1392x_configure_apm(aem13921_dev, epeas::apm_cfg_t{.bits = {.src1 = true, .src2 = false, .buck = true, .ch5v = true, .mode = epeas::apm_mode_t::Counter, .win = epeas::apm_window_t::_233ms}});
-	//   epeas::aem1392x_set_apm_accumulation_period(aem13921_dev, 10);
-	//   {
-	//epeas::irq_event_t irq_cfg;
-	//irq_cfg.set_apm_done(true);
-	//irq_cfg.set_apm_error(true);
-	//epeas::aem1392x_configure_irq(aem13921_dev, irq_cfg);
-	//   }
-	//
-	//   epeas::aem1392x_commit(aem13921_dev);
-	//   aem_work_handler(nullptr);
-
-	//   {
-	//auto ctrl = epeas::aem1392x_get_ctrl_state(aem13921_dev);
-	//LOG_INF("Ctrl: 0x%X", *ctrl);
-	//   }
-	//
-	//   {
-	//LOG_INF("IRQ Cfg:");
-	//auto irq_cfg = epeas::aem1392x_get_irq_configuration(aem13921_dev);
-	//if (irq_cfg)
-	//{
-	//    LOG_INF("byte0: 0x%X; byte1: 0x%X", irq_cfg.value().reg.bytes[0], irq_cfg.value().reg.bytes[1]);
-	//}else
-	//{
-	//    LOG_ERR("Failed to get IRQ cfg: %d (%s)", irq_cfg.error(), strerror(irq_cfg.error()));
-	//}
-	//   }
-	//   {
-	//auto apm_cfg = epeas::aem1392x_get_apm_configuration(aem13921_dev);
-	//LOG_INF("APM Cfg: 0x%X", apm_cfg->byte);
-	//auto apm_win = epeas::aem1392x_get_apm_accumulation_period(aem13921_dev);
-	//LOG_INF("APM Period: 0x%X", *apm_win);
-	//   }
 
     printk("main\r\n");
 
