@@ -17,6 +17,8 @@ set(SRCS
     src/soil_task.cpp
     src/pump_and_pressure_task.cpp
     src/zigbee.cpp
+    src/energy_tracking_task.cpp
+    src/watering_scheduler.cpp
 )
 
 target_sources(app PRIVATE ${SRCS})

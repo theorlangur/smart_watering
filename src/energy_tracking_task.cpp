@@ -1,15 +1,16 @@
-#include "aem13921_task.hpp"
+#include "energy_tracking_task.hpp"
 
 #include <iterator>
 #include <nrf_general/lib_msgq_typed.hpp>
 #include <zephyr/logging/log.h>
 #include <zephyr/drivers/sensor/aem13921.hpp>
 
-LOG_MODULE_REGISTER(aem13921, LOG_LEVEL_INF);
+LOG_MODULE_REGISTER(energy_tracking, LOG_LEVEL_INF);
 
-namespace aem13921
+namespace energy_tracking
 {
-    static const struct gpio_dt_spec aem13921_irq = GPIO_DT_SPEC_GET(DT_NODELABEL(i2c_irq), gpios);
+    static signal_callback_t g_Cb = nullptr;
+    //static const struct gpio_dt_spec aem13921_irq = GPIO_DT_SPEC_GET(DT_NODELABEL(i2c_irq), gpios);
     static const struct device *const aem13921_dev = DEVICE_DT_GET(DT_NODELABEL(aem13921));
 
     constexpr size_t AEM13921_THREAD_STACK_SIZE = 2*1024;
@@ -27,8 +28,9 @@ namespace aem13921
 	}
     }
 
-    int setup_task()
+    int setup_task(signal_callback_t cb)
     {
+	g_Cb = cb;
 	k_thread_start(aem13921_sense_thread);
 	return 0;
     }
