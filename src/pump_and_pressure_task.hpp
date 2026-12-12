@@ -39,5 +39,6 @@ namespace pump
 
     error_t setup_task(water_level_cb_t water_level_cb = nullptr);
     void command(param_t p, cb_t cb = nullptr, void *user = nullptr);
+    float get_projected_spent_energy(bool reset_stat);
 }
 #endif

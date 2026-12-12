@@ -12,6 +12,9 @@ LOG_MODULE_REGISTER(pump, LOG_LEVEL_INF);
 
 namespace pump
 {
+    static float g_ProjectedSpentTotalEnergy = 0.f;
+    constexpr float g_NominalPumpPower = 9;//9W
+
     template<size_t timerBase, int TimerIrqNum, int Pin, int Freq, bool ActiveHigh>
     struct soft_pwm_t
     {
@@ -71,6 +74,11 @@ namespace pump
 	    m_DutyCycleTicks = ticks;
 	    nrf_timer_cc_set(TimerBase(), NRF_TIMER_CC_CHANNEL0, m_DutyCycleTicks);
 	    nrf_timer_int_enable(TimerBase(), NRF_TIMER_INT_COMPARE0_MASK | NRF_TIMER_INT_COMPARE1_MASK);
+	}
+
+	float get_duty() const
+	{
+	    return m_DutyCycleTicks * 100.f / (float)kPWM_PeriodTicks;
 	}
 
 	bool is_active() const
@@ -301,10 +309,17 @@ namespace pump
 			return 0;
 		    },
 		    [&](stop_t p)->error_t{
+			float power_percentage = pump_ctrl.get_duty();
 			pump_ctrl.stop();
 			auto water_level = measure_pressure();
 			regulator_disable(pump_power);
 			pump_ctrl.deactivate();
+			if (pump_active)
+			{
+			    auto now = k_uptime_get_32();
+			    auto duration_ms = now - pump_start_timestamp;
+			    g_ProjectedSpentTotalEnergy += (power_percentage / 100.f) * g_NominalPumpPower * (duration_ms / 1000.f);
+			}
 			timeout = K_FOREVER;
 			pump_active = false;
 			LOG_INF("stopped");
@@ -383,5 +398,13 @@ namespace pump
 	g_water_level_cb = water_level_cb;
 	k_thread_start(pump_thread_obj);
 	return 0;
+    }
+
+    float get_projected_spent_energy(bool reset_stat)
+    {
+	auto res = g_ProjectedSpentTotalEnergy;
+	if (reset_stat)
+	    g_ProjectedSpentTotalEnergy = 0;
+	return res;
     }
 }
