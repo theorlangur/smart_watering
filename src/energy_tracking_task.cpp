@@ -9,29 +9,86 @@ LOG_MODULE_REGISTER(energy_tracking, LOG_LEVEL_INF);
 
 namespace energy_tracking
 {
-    static signal_callback_t g_Cb = nullptr;
+    static config_t g_Cfg{};
+    static constexpr uint8_t windows_count_per_measurement_period = 100;
+    static constexpr float period_duration = 0.233f * windows_count_per_measurement_period;
+    static constexpr float src1_apm_factor = 6.3566e-9;
+    static constexpr float load_apm_factor = 5.7613e-9;
+
     //static const struct gpio_dt_spec aem13921_irq = GPIO_DT_SPEC_GET(DT_NODELABEL(i2c_irq), gpios);
     static const struct device *const aem13921_dev = DEVICE_DT_GET(DT_NODELABEL(aem13921));
 
-    constexpr size_t AEM13921_THREAD_STACK_SIZE = 2*1024;
-    constexpr size_t AEM13921_THREAD_PRIORITY=3;
+    static stat_t g_EnergyStatsTotal{};
+    static stat_t g_LastEnergyStatsOverReportingPeriod{};
+    static uint32_t g_LastEnergyStatsAccumulatedPeriods = 0;
 
-    void aem_service_thread(void *, void *, void *);
-    K_THREAD_DEFINE(aem13921_sense_thread, AEM13921_THREAD_STACK_SIZE,
-	    aem_service_thread, NULL, NULL, NULL,
-	    AEM13921_THREAD_PRIORITY, 0, -1);
+    static void do_read_voltage(struct k_work *work);
+    static void do_read_energy(struct k_work *work);
+    K_WORK_DELAYABLE_DEFINE(read_voltage_work, do_read_voltage);
+    K_WORK_DELAYABLE_DEFINE(read_energy_work, do_read_energy);
 
-    void aem_service_thread(void *, void *, void *)
+    void do_read_voltage(struct k_work *work)
     {
-	while(true)
-	{
-	}
+	voltage_stat_t stats{0, 0};
+	auto res = epeas::aem1392x_get_src_voltage(aem13921_dev, epeas::src_t::_1);
+	if (res) stats.src = *res;
+	res = epeas::aem1392x_get_storage_voltage(aem13921_dev);
+	if (res) stats.storage = *res;
+
+	g_Cfg.cb(stats);
+	k_work_reschedule(&read_voltage_work, K_MSEC(g_Cfg.voltage_period * 1000));
     }
 
-    int setup_task(signal_callback_t cb)
+    void do_read_energy(struct k_work *work)
     {
-	g_Cb = cb;
-	k_thread_start(aem13921_sense_thread);
+	auto res = epeas::aem1392x_get_collected_energy_src1(aem13921_dev, true);
+	if (res)
+	{
+	    g_EnergyStatsTotal.harvested += (*res).energy;
+	    g_LastEnergyStatsAccumulatedPeriods = (*res).periods;
+	    g_LastEnergyStatsOverReportingPeriod.harvested = (*res).energy;
+	}
+	res = epeas::aem1392x_get_collected_energy_load(aem13921_dev, true);
+	if (res)
+	{
+	    g_EnergyStatsTotal.consumed += (*res).energy;
+	    g_LastEnergyStatsAccumulatedPeriods = (*res).periods;
+	    g_LastEnergyStatsOverReportingPeriod.consumed = (*res).energy;
+	}
+
+	g_Cfg.cb(energy_period_stat_t{g_LastEnergyStatsOverReportingPeriod, g_LastEnergyStatsAccumulatedPeriods * period_duration});
+
+	k_work_reschedule(&read_energy_work, K_MSEC(g_Cfg.stat_period * 1000));
+    }
+
+    int setup_task(config_t cfg)
+    {
+	g_Cfg = cfg;
+	k_work_init_delayable(&read_voltage_work, do_read_voltage);
+	k_work_init_delayable(&read_energy_work, do_read_energy);
+
+	auto res = epeas::aem1392x_start_energy_tracking(aem13921_dev, 
+		{
+		    .mode = epeas::apm_mode_t::PowerMeter, 
+		    .period = windows_count_per_measurement_period/*~20s*/
+		    , .src1_alpha_factor = src1_apm_factor
+		    , .load_alpha_factor = load_apm_factor
+		});
+	if (!res)
+	    return res.error();
+
+	k_work_reschedule(&read_voltage_work, K_MSEC(g_Cfg.voltage_period * 1000));
+	k_work_reschedule(&read_energy_work, K_MSEC(g_Cfg.stat_period * 1000));
+	return 0;
+    }
+
+    float get_source_voltage()
+    {
+	return 0;
+    }
+
+    float get_storage_voltage()
+    {
 	return 0;
     }
 }
