@@ -62,6 +62,8 @@ namespace energy_tracking
         signal_callback_t cb;
         uint32_t stat_period = 60 * 10;//seconds
         uint32_t voltage_period = 60;//seconds
+        float low_src_voltage_threshold = 0.4f;
+        float low_storage_voltage_threshold = 3.f;
     };
 
     int setup_task(config_t cfg);
